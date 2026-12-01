@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canlı Otobüs</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #16181d; --muted: #5d6470;
+    --line: #e3e6eb; --live: #138a4b; --warn: #b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216; --panel: #181b21; --text: #e9ebef; --muted: #9aa1ad;
+      --line: #2a2f38; --live: #3ccf7f; --warn: #f0a447;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid; grid-template-rows: auto 1fr; height: 100vh;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 16px; margin: 0; }
+  #status { color: var(--muted); font-size: 13px; }
+  #status.error { color: var(--warn); }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .chip {
+    border: 1px solid var(--line); background: transparent; color: var(--text);
+    border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip[aria-pressed="true"] { border-color: var(--text); font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .count { color: var(--muted); font-weight: 400; }
+  main { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+  #map { min-height: 0; }
+  aside { overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); }
+  .row {
+    display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; align-items: center;
+    width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .row:hover { background: var(--bg); }
+  .badge {
+    background: var(--c); color: #fff; border-radius: 6px; padding: 2px 6px;
+    font-weight: 700; font-size: 12px; text-align: center;
+  }
+  .dir { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .age { font-size: 12px; color: var(--live); white-space: nowrap; }
+  .empty { padding: 16px; color: var(--muted); }
+  .bus {
+    position: relative; background: var(--c); color: #fff; font-weight: 700; font-size: 11px;
+    border: 2px solid #fff; border-radius: 8px; padding: 1px 5px; white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0,0,0,.35); transform: translate(-50%, -50%);
+    display: inline-block;
+  }
+  .bus.stopped { opacity: .8; }
+  .arrow {
+    position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+    border-left: 6px solid transparent; border-right: 6px solid transparent;
+    border-bottom: 10px solid var(--c);
+    transform-origin: 50% 22px; margin-left: -6px; margin-top: -22px;
+  }
+  .bus-icon { background: none; border: 0; }
+  .leaflet-popup-content { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .popup-title { font-weight: 700; margin-bottom: 2px; }
+  .hint { padding: 10px 12px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); }
+  .stop-head { padding: 12px; border-bottom: 1px solid var(--line); }
+  .stop-head h2 { font-size: 15px; margin: 6px 0 2px; }
+  .back {
+    border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px;
+    padding: 0; cursor: pointer;
+  }
+  .back:hover { color: var(--text); }
+  .eta { text-align: right; white-space: nowrap; }
+  .eta strong { display: block; font-size: 17px; }
+  .eta span { color: var(--muted); font-size: 12px; }
+  .note { padding: 10px 12px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 38vh; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Canlı Otobüs</h1>
+  <span id="status">Yükleniyor…</span>
+  <div id="chips" role="group" aria-label="Hat seçimi"></div>
+</header>
+<main>
+  <div id="map" aria-label="Harita"></div>
+  <aside id="list" aria-label="Canlı otobüsler"></aside>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const REFRESH_MS = 15000;
+const PALETTE = ["#d1495b", "#2e86ab", "#3b8b4f", "#8e5ac8", "#d17a22", "#1f9e9e", "#b3407d", "#5a6b7d"];
+
+const map = L.map("map", { zoomControl: true }).setView([41.07, 28.75], 11);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Veri: İETT açık veri',
+}).addTo(map);
+
+const markers = new Map();
+const colors = {};
+let lines = [];
+let selected = null;
+let stopsLayer = null;
+let fitted = false;
+let latest = [];
+let stopCode = null;
+let stopData = null;
+let stopError = null;
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "style") node.style.cssText = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function ageText(seconds) {
+  if (seconds < 60) return `${seconds} sn önce`;
+  return `${Math.floor(seconds / 60)} dk ${seconds % 60} sn önce`;
+}
+
+function directionText(label) {
+  return label ? `→ ${label.toLocaleLowerCase("tr").replace(/(^|\s)\S/g, s => s.toLocaleUpperCase("tr"))}` : "Yön bilinmiyor";
+}
+
+function speedText(speed) {
+  if (speed === null || speed === undefined) return "Hız bilinmiyor";
+  return speed < 3 ? "Duruyor" : `${Math.round(speed)} km/s`;
+}
+
+function iconFor(v) {
+  const box = el("div", { class: `bus${v.speed !== null && v.speed < 3 ? " stopped" : ""}`, style: `--c:${colors[v.line]}` });
+  if (v.heading !== null) box.append(el("span", { class: "arrow", style: `transform: rotate(${v.heading}deg)` }));
+  box.append(v.line);
+  return L.divIcon({ className: "bus-icon", html: box.outerHTML, iconSize: null });
+}
+
+function popupFor(v) {
+  return el("div", {},
+    el("div", { class: "popup-title" }, `${v.line} · ${v.kapino}`),
+    el("div", {}, directionText(v.direction)),
+    el("div", {}, speedText(v.speed)),
+    el("div", { class: "sub" }, `Konum ${ageText(v.age)}`),
+  );
+}
+
+function visible(v) {
+  return selected === null || v.line === selected;
+}
+
+function renderChips() {
+  const counts = {};
+  for (const v of latest) counts[v.line] = (counts[v.line] || 0) + 1;
+  const chips = document.getElementById("chips");
+  chips.replaceChildren();
+  const all = el("button", { class: "chip", "aria-pressed": String(selected === null) }, "Tümü ",
+    el("span", { class: "count" }, String(latest.length)));
+  all.onclick = () => select(null);
+  chips.append(all);
+  for (const line of lines) {
+    const chip = el("button", {
+      class: "chip", "aria-pressed": String(selected === line.code), title: line.name,
+    }, el("span", { class: "dot", style: `--c:${colors[line.code]}` }), line.code + " ",
+      el("span", { class: "count" }, String(counts[line.code] || 0)));
+    chip.onclick = () => select(line.code);
+    chips.append(chip);
+  }
+}
+
+function etaText(a) {
+  if (a.atTerminal) return ["Peronda", `kalkarsa ~${a.minutes} dk`];
+  if (a.minutes <= 0) return ["Geliyor", "şimdi"];
+  return [`${a.minutes} dk`, a.low === a.high ? "" : `${a.low}–${a.high} dk`];
+}
+
+function renderStopPanel(list) {
+  const back = el("button", { class: "back" }, "← Tüm otobüsler");
+  back.onclick = closeStop;
+  const head = el("div", { class: "stop-head" }, back);
+  list.append(head);
+  if (!stopData) {
+    head.append(el("h2", {}, "Durak"));
+    list.append(el("div", { class: "empty" }, stopError || "Tahminler yükleniyor…"));
+    return;
+  }
+  head.append(
+    el("h2", {}, stopData.stop.name),
+    el("div", { class: "sub" }, `Bu durağa uğrayan hatlar: ${stopData.lines.join(", ")}`),
+  );
+  if (stopError) list.append(el("div", { class: "hint" }, `Son yenileme başarısız: ${stopError}`));
+  if (stopData.arrivals.length === 0) {
+    list.append(el("div", { class: "empty" }, "Şu an bu durağa doğru gelen canlı otobüs yok."));
+  }
+  for (const a of stopData.arrivals) {
+    const [big, small] = etaText(a);
+    const km = a.distanceM >= 1000 ? `${(a.distanceM / 1000).toFixed(1).replace(".", ",")} km` : `${a.distanceM} m`;
+    const row = el("button", { class: "row" },
+      el("span", { class: "badge", style: `--c:${colors[a.line]}` }, a.line),
+      el("span", {},
+        el("div", { class: "dir" }, directionText(a.towards)),
+        el("div", { class: "sub" }, `${a.stopsAway} durak · ${km} · konum ${ageText(a.age)}`)),
+      el("span", { class: "eta" }, el("strong", {}, big), el("span", {}, small)));
+    row.onclick = () => {
+      const marker = markers.get(a.kapino);
+      if (marker) { map.setView(marker.getLatLng(), Math.max(map.getZoom(), 14)); marker.openPopup(); }
+    };
+    list.append(row);
+  }
+  list.append(el("div", { class: "note" },
+    `Süreler tahminidir. ${stopData.modelSamples.toLocaleString("tr-TR")} ölçülmüş durak arası geçişe dayanır; veri arttıkça iyileşir.`));
+}
+
+async function loadStop() {
+  if (stopCode === null) return;
+  const code = stopCode;
+  try {
+    const response = await fetch(`/api/stop_eta?code=${encodeURIComponent(code)}`);
+    const data = await response.json();
+    if (code !== stopCode) return;
+    if (!response.ok) throw new Error(data.error || response.status);
+    stopData = data;
+    stopError = null;
+  } catch (err) {
+    if (code === stopCode) stopError = err.message;
+  }
+  renderList();
+}
+
+function openStop(code) {
+  stopCode = code;
+  stopData = null;
+  stopError = null;
+  renderList();
+  loadStop();
+}
+
+function closeStop() {
+  stopCode = null;
+  stopData = null;
+  stopError = null;
+  renderList();
+}
+
+function renderList() {
+  const list = document.getElementById("list");
+  list.replaceChildren();
+  if (stopCode !== null) {
+    renderStopPanel(list);
+    return;
+  }
+  const shown = latest.filter(visible);
+  list.append(el("div", { class: "hint" },
+    selected === null
+      ? "Durak saatleri için üstten bir hat seç, sonra haritada durağa tıkla."
+      : "Tahmini geliş süreleri için haritada bir durağa tıkla."));
+  if (shown.length === 0) {
+    list.append(el("div", { class: "empty" }, "Şu an canlı konumu gelen otobüs yok."));
+    return;
+  }
+  for (const v of shown) {
+    const row = el("button", { class: "row" },
+      el("span", { class: "badge", style: `--c:${colors[v.line]}` }, v.line),
+      el("span", {},
+        el("div", { class: "dir" }, directionText(v.direction)),
+        el("div", { class: "sub" }, `${v.kapino} · ${speedText(v.speed)}`)),
+      el("span", { class: "age" }, ageText(v.age)));
+    row.onclick = () => {
+      const marker = markers.get(v.kapino);
+      if (marker) { map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15)); marker.openPopup(); }
+    };
+    list.append(row);
+  }
+}
+
+function renderMarkers() {
+  const keep = new Set();
+  for (const v of latest) {
+    if (!visible(v)) continue;
+    keep.add(v.kapino);
+    let marker = markers.get(v.kapino);
+    if (!marker) {
+      marker = L.marker([v.lat, v.lon]).addTo(map);
+      markers.set(v.kapino, marker);
+    }
+    marker.setLatLng([v.lat, v.lon]);
+    marker.setIcon(iconFor(v));
+    if (marker.isPopupOpen()) marker.setPopupContent(popupFor(v));
+    else marker.bindPopup(popupFor(v));
+  }
+  for (const [kapino, marker] of markers) {
+    if (!keep.has(kapino)) { marker.remove(); markers.delete(kapino); }
+  }
+  if (!fitted && keep.size > 0) {
+    map.fitBounds(L.latLngBounds([...keep].map(k => markers.get(k).getLatLng())).pad(0.15));
+    fitted = true;
+  }
+}
+
+async function showStops(line) {
+  if (stopsLayer) { stopsLayer.remove(); stopsLayer = null; }
+  if (line === null) return;
+  const stops = await (await fetch(`/api/stops?line=${encodeURIComponent(line)}`)).json();
+  stopsLayer = L.layerGroup(stops.map(s =>
+    L.circleMarker([s.lat, s.lon], { radius: 5, color: colors[line], weight: 2, fillColor: "#fff", fillOpacity: 1 })
+      .bindTooltip(`${s.name} (tıkla: geliş süreleri)`)
+      .on("click", () => openStop(s.code))
+  )).addTo(map);
+}
+
+async function select(line) {
+  selected = line;
+  renderChips();
+  renderList();
+  renderMarkers();
+  try {
+    await showStops(line);
+    if (stopsLayer && stopsLayer.getLayers().length) {
+      map.fitBounds(L.featureGroup(stopsLayer.getLayers()).getBounds().pad(0.1));
+    }
+  } catch (err) { console.error(err); }
+}
+
+async function refresh() {
+  const status = document.getElementById("status");
+  try {
+    const response = await fetch("/api/vehicles");
+    if (!response.ok) throw new Error((await response.json()).error || response.status);
+    const data = await response.json();
+    latest = data.vehicles;
+    const time = new Date().toLocaleTimeString("tr-TR");
+    status.className = "";
+    status.textContent = `${latest.length} canlı otobüs · ${data.stale} otobüsün sinyali ${data.liveSeconds / 60} dk'dan eski, gizlendi · ${time}`;
+    renderChips();
+    renderList();
+    renderMarkers();
+    await loadStop();
+  } catch (err) {
+    status.className = "error";
+    status.textContent = `Veri alınamadı: ${err.message}`;
+  }
+}
+
+async function start() {
+  try {
+    lines = await (await fetch("/api/lines")).json();
+  } catch (err) {
+    lines = [];
+  }
+  lines.forEach((line, i) => { colors[line.code] = PALETTE[i % PALETTE.length]; });
+  await refresh();
+  setInterval(refresh, REFRESH_MS);
+}
+
+start();
+</script>
+</body>
+</html>

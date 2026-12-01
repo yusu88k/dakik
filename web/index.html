@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dakik</title>
+<meta name="description" content="İstanbul otobüsleri: yakındaki duraklar, canlı geliş süreleri, tarifeler.">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<script>
+  // Apply the chosen theme before the first paint, so there is no white flash at night.
+  try { var t = JSON.parse(localStorage.getItem("dakik.theme")); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/" data-link aria-label="Dakik ana sayfa">
+      <span class="brand-mark" aria-hidden="true">dk</span>
+      <span class="brand-name">Dakik</span>
+    </a>
+    <span class="spacer"></span>
+    <button class="icon-btn" type="button" data-act="theme" aria-label="Beyaz veya siyah tema">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <section class="mapwrap" id="mapwrap" aria-label="Harita">
+    <div class="map" id="map"></div>
+    <div class="map-placeholder" id="map-placeholder">Harita yükleniyor…</div>
+    <div class="map-tools">
+      <button class="icon-btn round" type="button" data-act="locate" aria-label="Konumumu kullan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" transform="rotate(45 12 12) scale(.8) translate(3 3)"/></svg>
+        <span>Konumum</span>
+      </button>
+    </div>
+    <a class="icon-btn round map-expand" href="/harita" data-link aria-label="Haritayı tam ekran aç">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </a>
+  </section>
+
+  <main id="view" tabindex="-1"></main>
+</div>
+<nav class="tabbar" aria-label="Ana menü">
+  <a href="/" data-link data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="3" width="12" height="10" rx="2"/><path d="M12 13v8M9 21h6M9 7h6"/></svg><span>Duraklar</span></a>
+  <a href="/ara" data-link data-tab="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5"/></svg><span>Git</span></a>
+  <a href="/hatlar" data-link data-tab="lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="2.5"/><path d="M4 11h16M8 21v-3M16 21v-3"/></svg><span>Hatlar</span></a>
+  <a href="/favoriler" data-link data-tab="favs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.8l-5.4 2.9 1.2-5.9L3.4 9.7l6-.7z"/></svg><span>Favoriler</span></a>
+</nav>
+<div class="toast-region" aria-live="polite" id="toast"></div>
+<div class="sr-only" aria-live="polite" id="announcer"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
