@@ -2,6 +2,12 @@
 
 İstanbul otobüsleri için sade bir web uygulaması: yakındaki duraklar ve yönleri, durağa gelen otobüsler, canlı geliş süreleri, tarifeler ve "Nereye gidiyorsun?" ile aktarmasız yol önerisi. İlk hedef web; sonra Android.
 
+<p align="center">
+  <img src="docs/duraklar.jpg" width="260" alt="Yakındaki duraklar ve canlı varış süresi">
+  <img src="docs/duraklar-koyu.jpg" width="260" alt="Siyah tema">
+  <img src="docs/hatlar-koyu.jpg" width="260" alt="Hatlar ve canlı izlenen hatlar">
+</p>
+
 ## Çalıştırma
 
 Python 3.12 yeterli, ek paket gerekmiyor.
